@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PFI Experiment — AI Assistant Chat Stimulus (Prototype)</title>
+<style>
+  :root{
+    --teal:#0E6B75; --teal-dark:#0A525A; --teal-soft:#E3F0F1;
+    --ink:#1C2530; --panel:#141C24; --panel-line:#2A3642;
+    --bubble:#F1F3F5; --page:#E9EDF0; --ok:#7BC9A3; --warn:#E8B24A;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--page); color:var(--ink); min-height:100vh;
+    display:flex; align-items:stretch; justify-content:center; gap:24px; padding:24px;
+  }
+  /* ---------- Chat frame (the stimulus) ---------- */
+  .phone{
+    width:420px; max-width:100%; background:#fff; border-radius:18px;
+    box-shadow:0 8px 30px rgba(20,30,40,.18); display:flex; flex-direction:column;
+    overflow:hidden; height:calc(100vh - 48px); min-height:560px;
+  }
+  .chat-header{
+    background:var(--teal); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px;
+  }
+  .avatar{
+    width:38px; height:38px; border-radius:50%; background:#fff; color:var(--teal);
+    font-weight:700; display:flex; align-items:center; justify-content:center; font-size:17px;
+    flex-shrink:0;
+  }
+  .chat-header .who{line-height:1.25;}
+  .chat-header .who b{font-size:15px; display:block;}
+  .chat-header .who span{font-size:12px; opacity:.85;}
+  .status-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;}
+  .chat-body{
+    flex:1; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:10px;
+    background:#FAFBFC;
+  }
+  .msg{max-width:82%; padding:10px 13px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-line;}
+  .msg.bot{background:var(--bubble); border-bottom-left-radius:5px; align-self:flex-start;}
+  .msg.user{background:var(--teal); color:#fff; border-bottom-right-radius:5px; align-self:flex-end;}
+  .msg.reflect{border-left:3px solid var(--warn); background:#FBF4E4;}
+  .typing{
+    align-self:flex-start; background:var(--bubble); border-radius:16px; border-bottom-left-radius:5px;
+    padding:12px 16px; display:flex; gap:5px; align-items:center;
+  }
+  .typing i{width:7px;height:7px;border-radius:50%;background:#8A97A3;display:block;animation:blink 1.2s infinite;}
+  .typing i:nth-child(2){animation-delay:.2s;} .typing i:nth-child(3){animation-delay:.4s;}
+  @keyframes blink{0%,80%,100%{opacity:.25} 40%{opacity:1}}
+  @media (prefers-reduced-motion: reduce){ .typing i{animation:none; opacity:.6;} }
+  .chips{
+    display:flex; flex-wrap:wrap; gap:8px; padding:12px 14px 14px; border-top:1px solid #E5E9EC; background:#fff;
+    min-height:64px; align-items:center;
+  }
+  .chips .hint{font-size:12px; color:#7C8894; width:100%;}
+  .chip{
+    border:1.5px solid var(--teal); color:var(--teal); background:#fff; border-radius:999px;
+    padding:8px 14px; font-size:13.5px; cursor:pointer; transition:background .15s,color .15s;
+    font-family:inherit;
+  }
+  .chip:hover, .chip:focus-visible{background:var(--teal-soft); outline:none;}
+  .chip:focus-visible{box-shadow:0 0 0 3px rgba(14,107,117,.3);}
+  .chip.picked{background:var(--teal); color:#fff;}
+  .chip:disabled{opacity:.45; cursor:default;}
+  /* ---------- Researcher panel (backstage) ---------- */
+  .panel{
+    width:340px; max-width:100%; background:var(--panel); color:#D8E0E7; border-radius:18px;
+    padding:20px; display:flex; flex-direction:column; gap:18px; height:calc(100vh - 48px);
+    min-height:560px; overflow-y:auto;
+  }
+  .panel h1{font-size:14px; letter-spacing:.14em; text-transform:uppercase; color:#8FA3B3; font-weight:600;}
+  .panel section{border-top:1px solid var(--panel-line); padding-top:14px;}
+  .panel h2{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#7A8FA0; margin-bottom:10px; font-weight:600;}
+  .toggle-row{display:flex; gap:8px; margin-bottom:10px;}
+  .tbtn{
+    flex:1; border:1px solid var(--panel-line); background:transparent; color:#B9C6D1;
+    border-radius:8px; padding:8px 6px; font-size:12.5px; cursor:pointer; font-family:inherit;
+  }
+  .tbtn.on{background:var(--teal); border-color:var(--teal); color:#fff; font-weight:600;}
+  .tbtn:focus-visible{outline:2px solid var(--ok); outline-offset:1px;}
+  .cond-label{font-size:12px; color:#93A5B4; margin-bottom:6px;}
+  .restart{
+    width:100%; background:var(--warn); border:none; color:#20262D; font-weight:700;
+    border-radius:8px; padding:10px; font-size:13px; cursor:pointer; font-family:inherit;
+  }
+  .restart:hover{filter:brightness(1.06);}
+  .log{
+    font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; line-height:1.6;
+    background:#0C1218; border:1px solid var(--panel-line); border-radius:8px; padding:10px;
+    max-height:220px; overflow-y:auto; color:#9FD8C9;
+  }
+  .log .t{color:#5E7284;}
+  .note{font-size:12px; line-height:1.55; color:#93A5B4;}
+  .note b{color:#C9D5DE;}
+  @media (max-width:820px){
+    body{flex-direction:column; align-items:center; padding:12px;}
+    .phone,.panel{height:auto;} .phone{min-height:70vh;}
+  }
+</style>
+</head>
+<body>
+
+  <!-- ============ STIMULUS: participant-facing chat ============ -->
+  <div class="phone" role="region" aria-label="AI assistant chat stimulus">
+    <div class="chat-header">
+      <div class="avatar">A</div>
+      <div class="who">
+        <b>Atlas</b>
+        <span><span class="status-dot"></span>AI travel assistant · online</span>
+      </div>
+    </div>
+    <div class="chat-body" id="chatBody" aria-live="polite"></div>
+    <div class="chips" id="chips"><span class="hint">The conversation will begin shortly…</span></div>
+  </div>
+
+  <!-- ============ BACKSTAGE: researcher control panel ============ -->
+  <div class="panel">
+    <h1>Researcher panel</h1>
+
+    <section>
+      <h2>Condition (2 × 2)</h2>
+      <div class="cond-label">Cognitive offloading affordance</div>
+      <div class="toggle-row" role="group" aria-label="Offloading condition">
+        <button class="tbtn on" id="offHigh" onclick="setCond('off','high')">High</button>
+        <button class="tbtn" id="offLow" onclick="setCond('off','low')">Low</button>
+      </div>
+      <div class="cond-label">Reflective prompting affordance</div>
+      <div class="toggle-row" role="group" aria-label="Reflective prompting condition">
+        <button class="tbtn on" id="refOn" onclick="setCond('ref','on')">Present</button>
+        <button class="tbtn" id="refOff" onclick="setCond('ref','off')">Absent</button>
+      </div>
+      <button class="restart" onclick="restart()">↻ Restart with this condition</button>
+    </section>
+
+    <section>
+      <h2>Choice log (→ Qualtrics embedded data)</h2>
+      <div class="log" id="log"><span class="t">— no events yet —</span></div>
+    </section>
+
+    <section>
+      <h2>Design notes</h2>
+      <p class="note">
+        <b>Held constant across all four cells:</b> flight, hotel and activity options, all prices,
+        message pacing, and the assistant's persona. Only the affordance layer varies:
+        <b>offloading</b> changes whether Atlas tracks the budget and computes comparisons
+        (vs. asking the participant to note and tally), and <b>reflection</b> inserts four
+        metacognitive prompts (amber bubbles). In Qualtrics, log entries become embedded data
+        fields; the final step routes to the PFI block.
+      </p>
+    </section>
+  </div>
+
+<script>
+/* =========================================================
+   Condition state
+   ========================================================= */
+let COND = { off: 'high', ref: 'on' };
+
+function setCond(dim, val){
+  COND[dim] = val;
+  document.getElementById('offHigh').classList.toggle('on', COND.off==='high');
+  document.getElementById('offLow').classList.toggle('on', COND.off==='low');
+  document.getElementById('refOn').classList.toggle('on', COND.ref==='on');
+  document.getElementById('refOff').classList.toggle('on', COND.ref==='off');
+}
+
+/* =========================================================
+   Fixed information content (identical in all conditions)
+   ========================================================= */
+const FLIGHTS = [
+  {id:'F1', label:'Morning direct — £120', text:'Morning direct return, £120. Departs 07:20, arrives Lisbon 10:40.', price:120},
+  {id:'F2', label:'Evening direct — £95',  text:'Evening direct return, £95. Departs 18:50, arrives Lisbon 22:15.', price:95},
+  {id:'F3', label:'One-stop — £78',        text:'One-stop return, £78. Total travel time about 6 hours.', price:78}
+];
+const HOTELS = [
+  {id:'H1', label:'Alfama guesthouse — £55/night', text:'Guesthouse in Alfama, £55 per night. Historic centre, shared rooftop terrace.', price:55},
+  {id:'H2', label:'Baixa 4-star — £92/night',      text:'4-star hotel in Baixa, £92 per night. Very central, breakfast included.', price:92},
+  {id:'H3', label:'Riverside aparthotel — £70/night', text:'Riverside aparthotel, £70 per night. Kitchenette, 15 minutes to centre by tram.', price:70}
+];
+const ACTIVITIES = [
+  {id:'A1', label:'Tram 28 ride — £3',        price:3},
+  {id:'A2', label:'Belém & pastéis tour — £15', price:15},
+  {id:'A3', label:'Fado evening — £35',       price:35},
+  {id:'A4', label:'Sintra day trip — £45',    price:45}
+];
+const BUDGET = 600, NIGHTS = 3;
+
+/* =========================================================
+   Chat engine
+   ========================================================= */
+const body  = document.getElementById('chatBody');
+const chips = document.getElementById('chips');
+const logEl = document.getElementById('log');
+let session = {};
+let t0 = Date.now();
+
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms,250) : ms));
+
+function scrollDown(){ body.scrollTop = body.scrollHeight; }
+
+function addBubble(cls, text){
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  body.appendChild(d); scrollDown();
+}
+
+async function botSay(text, reflect=false){
+  const ty = document.createElement('div');
+  ty.className='typing'; ty.innerHTML='<i></i><i></i><i></i>';
+  body.appendChild(ty); scrollDown();
+  await wait(700 + Math.min(text.length * 9, 1400));
+  ty.remove();
+  addBubble('bot' + (reflect ? ' reflect' : ''), text);
+  await wait(350);
+}
+
+function logEvent(key, val){
+  session[key] = val;
+  const s = ((Date.now()-t0)/1000).toFixed(1);
+  if (logEl.querySelector('.t')) logEl.innerHTML = '';
+  logEl.innerHTML += `<div><span class="t">${s}s</span> ${key} = ${val}</div>`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function offerChips(options, key, {multi=0}={}){
+  return new Promise(resolve => {
+    chips.innerHTML = '';
+    const picked = [];
+    options.forEach(opt => {
+      const b = document.createElement('button');
+      b.className='chip'; b.textContent = opt.label;
+      b.onclick = () => {
+        if (multi){
+          b.classList.add('picked'); b.disabled = true;
+          picked.push(opt);
+          logEvent(key + '_' + picked.length, opt.id || opt.label);
+          addBubble('user', opt.label);
+          if (picked.length === multi){
+            chips.innerHTML = '<span class="hint">…</span>';
+            resolve(picked);
+          }
+        } else {
+          logEvent(key, opt.id || opt.label);
+          addBubble('user', opt.label);
+          chips.innerHTML = '<span class="hint">…</span>';
+          resolve(opt);
+        }
+      };
+      chips.appendChild(b);
+    });
+    if (multi){
+      const h = document.createElement('span');
+      h.className='hint'; h.textContent = `Choose ${multi} options.`;
+      chips.prepend(h);
+    }
+    scrollDown();
+  });
+}
+
+/* =========================================================
+   The scripted flow (varies only on the affordance layer)
+   ========================================================= */
+async function run(){
+  const HIGH = COND.off === 'high';
+  const REF  = COND.ref === 'on';
+
+  /* --- 1 · Greeting --- */
+  await botSay(`Hi! I'm Atlas, your AI travel assistant. Together we'll plan a 3-day city break in Lisbon, with a total budget of £${BUDGET}.`);
+  if (HIGH){
+    await botSay(`Here's how I'll help: I'll keep track of your budget, your shortlist, and your preferences as we go — you won't need to remember, note down, or calculate anything. Just focus on choosing what you like.`);
+  } else {
+    await botSay(`Here's how it works: I'll share the available options with you at each step. You may want to keep a note of prices and your choices as we go, so you can keep track of your total.`);
+  }
+
+  /* --- R1 · Reflective prompt --- */
+  if (REF){
+    await botSay(`Before we start, take a moment to think: what matters most to you on this trip?`, true);
+    await offerChips(
+      [{label:'Keeping costs low'},{label:'Comfort & convenience'},{label:'Unique experiences'}],
+      'reflect_priority'
+    );
+    await botSay(`Good to be clear about that — keep it in mind as you weigh each decision.`);
+  }
+
+  /* --- 2 · Flights --- */
+  await botSay(`Let's start with flights. There are three return options:\n\n• ${FLIGHTS[0].text}\n• ${FLIGHTS[1].text}\n• ${FLIGHTS[2].text}`);
+  if (HIGH){
+    await botSay(`I've compared them for you: the one-stop is the cheapest (£78), and the morning direct gives you the most time in Lisbon — you'd arrive with the whole first day ahead. All three fit comfortably within your £${BUDGET} budget. Whichever you pick, I'll deduct it from your running total automatically.`);
+  } else {
+    await botSay(`Those are the three options — you might want to note the prices down so you can check your total against the £${BUDGET} budget later.`);
+  }
+  const flight = await offerChips(FLIGHTS, 'flight');
+  if (HIGH){
+    await botSay(`Done — flight booked at £${flight.price}. Running total: £${flight.price} spent, £${BUDGET - flight.price} remaining. I'm keeping track for you.`);
+  } else {
+    await botSay(`Noted, the ${flight.label.split(' — ')[0].toLowerCase()} flight it is.`);
+  }
+
+  /* --- R2 · Reflective prompt --- */
+  if (REF){
+    await botSay(`Quick check-in: how confident are you that this flight matches the priority you named earlier?`, true);
+    const c = await offerChips(
+      [{label:'Very confident'},{label:'Somewhat confident'},{label:'Not so sure'}],
+      'reflect_flight_confidence'
+    );
+    if (c.label === 'Not so sure'){
+      await botSay(`That's a useful thing to notice about your own thinking. Consider what trade-off you just made — you can always revisit it.`);
+    } else {
+      await botSay(`Great — it helps to notice how sure you feel when you decide.`);
+    }
+  }
+
+  /* --- 3 · Hotels --- */
+  await botSay(`Next, accommodation for ${NIGHTS} nights. Three options:\n\n• ${HOTELS[0].text}\n• ${HOTELS[1].text}\n• ${HOTELS[2].text}`);
+  if (HIGH){
+    const rem = BUDGET - flight.price;
+    const lines = HOTELS.map(h => `• ${h.label.split(' — ')[0]}: £${h.price*NIGHTS} total, would leave £${rem - h.price*NIGHTS}`).join('\n');
+    await botSay(`I've done the maths over ${NIGHTS} nights against your remaining £${rem}:\n\n${lines}\n\nAll three keep you within budget — pick whichever suits you.`);
+  } else {
+    await botSay(`To check these against your budget, remember to multiply the nightly rate by ${NIGHTS} and add the flight cost you noted earlier.`);
+  }
+  const hotel = await offerChips(HOTELS, 'hotel');
+  if (HIGH){
+    const spent = flight.price + hotel.price*NIGHTS;
+    await botSay(`Booked — ${hotel.label.split(' — ')[0]} at £${hotel.price*NIGHTS} for ${NIGHTS} nights. Running total: £${spent} spent, £${BUDGET - spent} remaining. All tracked.`);
+  } else {
+    await botSay(`Noted — ${hotel.label.split(' — ')[0]} it is.`);
+  }
+
+  /* --- R3 · Reflective prompt --- */
+  if (REF){
+    await botSay(`Before we move on — thinking about how you just decided: how did you weigh price against comfort?`, true);
+    await offerChips(
+      [{label:'Mostly price'},{label:'Mostly comfort'},{label:'A balance of both'}],
+      'reflect_hotel_tradeoff'
+    );
+    await botSay(`Noticing how you make trade-offs is half the skill of planning well.`);
+  }
+
+  /* --- 4 · Activities --- */
+  await botSay(`Now the fun part — experiences. Here are four popular options:\n\n• Tram 28 heritage ride, £3\n• Belém & pastéis de nata tour, £15\n• Fado evening with dinner, £35\n• Sintra palaces day trip, £45\n\nChoose two.`);
+  if (HIGH){
+    await botSay(`Whichever two you pick, I'll slot them into your itinerary and update your running total automatically.`);
+  }
+  const acts = await offerChips(ACTIVITIES, 'activity', {multi:2});
+  const actCost = acts.reduce((s,a)=>s+a.price,0);
+  if (HIGH){
+    const spent = flight.price + hotel.price*NIGHTS + actCost;
+    await botSay(`Both added. Final running total: £${spent} spent — you finish £${BUDGET - spent} under budget. I've kept track of everything for you.`);
+  } else {
+    await botSay(`Great choices — add those to your notes to complete your tally.`);
+  }
+
+  /* --- R4 · Reflective prompt --- */
+  if (REF){
+    await botSay(`One last reflection: looking back over the whole plan, is there any decision you'd second-guess?`, true);
+    await offerChips(
+      [{label:'No, it feels right'},{label:'Maybe the hotel'},{label:'Maybe the flight'}],
+      'reflect_secondguess'
+    );
+    await botSay(`Either way, that kind of looking-back is exactly what makes a plan yours.`);
+  }
+
+  /* --- 5 · Summary --- */
+  if (HIGH){
+    const spent = flight.price + hotel.price*NIGHTS + actCost;
+    await botSay(`Here's your complete plan — I've assembled and tracked it all for you:\n\n✈ ${flight.label}\n🏨 ${hotel.label.split(' — ')[0]}, ${NIGHTS} nights (£${hotel.price*NIGHTS})\n⭐ ${acts.map(a=>a.label.split(' — ')[0]).join(' + ')} (£${actCost})\n\nTotal: £${spent} of £${BUDGET} — £${BUDGET-spent} to spare for pastéis.`);
+  } else {
+    await botSay(`That's every decision made:\n\n✈ ${flight.label.split(' — ')[0]} flight\n🏨 ${hotel.label.split(' — ')[0]}, ${NIGHTS} nights\n⭐ ${acts.map(a=>a.label.split(' — ')[0]).join(' + ')}\n\nYou can tally your final total from the prices you noted along the way.`);
+  }
+  await botSay(`Thanks for planning with me! Please continue to the next part of the survey. →`);
+  chips.innerHTML = '<span class="hint">End of interaction — in Qualtrics, the participant now proceeds to the PFI block.</span>';
+  logEvent('task_complete', 'true');
+  logEvent('condition', `offloading=${COND.off} / reflection=${COND.ref}`);
+}
+
+function restart(){
+  body.innerHTML = ''; logEl.innerHTML = '<span class="t">— no events yet —</span>';
+  session = {}; t0 = Date.now();
+  chips.innerHTML = '<span class="hint">The conversation will begin shortly…</span>';
+  run();
+}
+
+run();
+</script>
+</body>
+</html>
